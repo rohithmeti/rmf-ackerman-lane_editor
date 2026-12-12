@@ -1,0 +1,65 @@
+# RMF Lane Maker
+
+Draw straight RMF lanes on a ROS map and export the fleet's `0.yaml` directly
+(no site editor, no `building.yaml`, no converter).
+
+```bash
+cd ~/fms_lane_maker && python3 -m http.server 8000
+# open http://localhost:8000/rmf_lane_maker.html
+```
+
+Demo with the current fleet graph on the CAAR lab hall map:
+`http://localhost:8000/rmf_lane_maker.html?map=testmap/caarlab_hall_edited.yaml&graph=testmap/limo1_nav_graph_0.yaml`
+
+## Use
+1. **Map**: select the `.yaml` and `.pgm` together. Scale and origin come from the yaml (0.05 m/px = 20 px/m).
+2. **Optional**: open an existing `0.yaml` to edit it. Waypoint order, names and flags are kept.
+3. Draw:
+
+| Key | Tool |
+|---|---|
+| `L` | lanes: click, click, click; `Esc` or right-click ends. Clicking a lane splits it |
+| `F` | line with N points: click start, click end, type the number of points (or the gap), `Enter` |
+| `P` | single waypoint |
+| `D` | dock (charger + parking + holding point) |
+| `V` | select or drag; edit name, x, y, flags; one-way / two-way / reverse |
+| `X` | delete |
+| `T` / `S` | two-way on/off, straight H/V on/off |
+
+While drawing lanes, the pointer shows the new length and how it compares with the previous one, and snaps to
+the same length when close.
+
+**Sideways map**
+- *Straighten view (°)* turns the screen and the H/V snapping until the walls are upright. Coordinates stay in the
+  map frame, so nothing changes on the robot. Use this one.
+- *Map origin yaw (°)* changes the map frame itself. Waypoints stay on the same pixels and get new coordinates, and
+  the RMF Site Editor top-left origin is computed for you. *Export map yaml* and use that file on the robots too.
+  Nav2 costmaps and AMCL may ignore a non-zero origin yaw, so test before relying on it.
+
+4. Read **Checks** (click one to jump there): duplicate names, dead ends, waypoints unreachable from a charger,
+   lanes too close to walls, lanes crossing without a waypoint.
+5. **Export 0.yaml** (or JSON).
+
+Task names are the waypoint names, and each dock's name must match `charger:` in the fleet config
+(`limo1_dock`, `limo2_dock`, …). The drawing autosaves in the browser.
+
+## Put it into the fleet
+The limo, limo1, limo2, hiwonder and turtlebot fleet folders each hold their own copy of the same graph.
+Replace all of them, or the fleets will plan on different lanes. Then restart the adapters.
+
+```bash
+cd ~/ros2_fleet/src
+for f in limo_rmf_fleet limo1_fleet limo2_fleet hiwonder_rmf_fleet turtlebot_rmf_fleet; do
+  cp $f/nav_graph/0.yaml $f/nav_graph/0.yaml.bak
+  cp ~/Downloads/0.yaml  $f/nav_graph/0.yaml
+done
+```
+
+## Files
+| File | Input → output |
+|---|---|
+| `rmf_lane_maker.html` | map + clicks (or a `0.yaml`) → `0.yaml`, `nav_graph.json` |
+| `rmf_graph_core.js` | the logic: read/write graph, checks |
+| `tests/test_rmf.js` | `node tests/test_rmf.js [0.yaml]` → round-trip and drawing checks |
+
+Limits: one level, no doors or lifts (they are not carried over), a non-zero origin yaw is untested on robots.

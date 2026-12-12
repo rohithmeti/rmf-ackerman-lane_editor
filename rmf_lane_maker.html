@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RMF Lane Maker</title>
+<style>
+  :root { --bg:#f4f5f7; --panel:#fff; --text:#1d2330; --muted:#5b6475; --line:#d9dde5; --accent:#2f6fde; --bad:#d64545; --warn:#c57f00; --ok:#1f9d55; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#15181e; --panel:#1d2129; --text:#e6e9ef; --muted:#9aa3b2; --line:#2e3440; --accent:#6b9cff; --bad:#ff6b6b; --warn:#ffb547; --ok:#3ccf7d; }
+  }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:13px/1.4 system-ui, sans-serif; }
+  #app { display:flex; height:100vh; }
+  #side { width:310px; min-width:310px; overflow-y:auto; background:var(--panel); border-right:1px solid var(--line); padding:10px 12px 30px; }
+  #main { flex:1; display:flex; flex-direction:column; min-width:0; }
+  #wrap { flex:1; position:relative; overflow:hidden; background:#8a8f98; }
+  canvas { position:absolute; inset:0; cursor:crosshair; }
+  #status { display:flex; gap:18px; padding:4px 10px; border-top:1px solid var(--line); background:var(--panel); white-space:nowrap; overflow:hidden; }
+  h1 { font-size:16px; margin:2px 0 6px; }
+  h2 { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:14px 0 6px; border-bottom:1px solid var(--line); padding-bottom:3px; }
+  button, input, select { font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:4px; padding:4px 8px; }
+  button { cursor:pointer; } button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .btns { display:flex; flex-wrap:wrap; gap:5px; margin:5px 0; }
+  .row { display:flex; align-items:center; gap:6px; margin:4px 0; }
+  .row > span { flex:1; }
+  .row input[type=number], .row input[type=text] { width:110px; }
+  .info { color:var(--muted); font-size:12px; }
+  .issue { display:block; width:100%; text-align:left; margin:2px 0; font-size:12px; }
+  .bad { color:var(--bad); } .warn { color:var(--warn); } .ok { color:var(--ok); }
+  input[type=file] { max-width:100%; font-size:12px; }
+  #fillBox { position:absolute; z-index:2; background:var(--panel); border:1px solid var(--accent); border-radius:6px; padding:8px 10px; width:230px; box-shadow:0 4px 14px rgba(0,0,0,.3); }
+  #fillBox[hidden] { display:none; }
+  kbd { border:1px solid var(--line); border-radius:3px; padding:0 4px; font-size:11px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="side">
+    <h1>RMF Lane Maker</h1>
+
+    <h2>1 · Map (select .yaml and .pgm together)</h2>
+    <input type="file" id="mapFiles" multiple accept=".yaml,.yml,.pgm,.png">
+    <div class="info" id="mapInfo">No map loaded.</div>
+
+    <label class="row"><span>Straighten view (°)</span><input type="number" id="axis" value="0" step="0.5"></label>
+    <div class="info">For a sideways map: turn until the walls are upright. Straight lanes then follow the walls. Coordinates do not change.</div>
+    <label class="row"><span>Map origin yaw (°)</span><input type="number" id="yaw" value="0" step="0.5"></label>
+    <div class="info" id="originInfo"></div>
+    <div class="btns"><button id="expMap">Export map yaml</button></div>
+
+    <h2>2 · Open an existing graph (optional)</h2>
+    <input type="file" id="graphFile" accept=".yaml,.yml">
+
+    <h2>3 · Draw</h2>
+    <div class="btns">
+      <button data-mode="lane">Lane <kbd>L</kbd></button>
+      <button data-mode="fill">Line with N points <kbd>F</kbd></button>
+      <button data-mode="point">Waypoint <kbd>P</kbd></button>
+      <button data-mode="dock">Dock <kbd>D</kbd></button>
+      <button data-mode="select">Select / move <kbd>V</kbd></button>
+      <button data-mode="delete">Delete <kbd>X</kbd></button>
+    </div>
+    <label class="row"><span>Two-way lanes <kbd>T</kbd></span><input type="checkbox" id="two"></label>
+    <label class="row"><span>Keep lanes straight H / V <kbd>S</kbd></span><input type="checkbox" id="ortho" checked></label>
+    <label class="row"><span>Number new waypoints</span><input type="checkbox" id="autoName" checked></label>
+    <label class="row"><span>Waypoint every (m, 0 = off)</span><input type="number" id="spacing" value="0" min="0" step="0.1"></label>
+    <label class="row"><span>Show lane lengths</span><input type="checkbox" id="lengths" checked></label>
+    <div class="btns"><button id="undo">Undo</button><button id="redo">Redo</button><button id="fit">Fit</button><button id="clear">Clear all</button></div>
+    <div class="info">Lane mode: click, click, click. <kbd>Esc</kbd> or right-click ends the chain. Clicking on a lane splits it. Wheel zooms, right-drag pans.</div>
+
+    <h2>4 · Selected</h2>
+    <div id="sel" class="info">Nothing selected (use Select).</div>
+
+    <h2>5 · Checks</h2>
+    <label class="row"><span>Clearance from walls (m)</span><input type="number" id="radius" value="0.2" min="0" step="0.05"></label>
+    <div id="checks" class="info"></div>
+
+    <h2>6 · Export</h2>
+    <label class="row"><span>building_name</span><input type="text" id="building"></label>
+    <label class="row"><span>Level name</span><input type="text" id="level"></label>
+    <div class="btns"><button id="expYaml">Export 0.yaml</button><button id="expJson">Export JSON</button></div>
+  </div>
+  <div id="main">
+    <div id="wrap"><canvas id="cv"></canvas>
+      <div id="fillBox" hidden>
+        <b id="fillLen"></b>
+        <label class="row"><span>Points in between</span><input type="number" id="fillN" min="0" step="1"></label>
+        <label class="row"><span>Gap (m)</span><input type="number" id="fillGap" min="0.05" step="0.1"></label>
+        <div class="info" id="fillNote"></div>
+        <div class="btns"><button id="fillOk">Create</button><button id="fillNo">Cancel</button></div>
+      </div>
+    </div>
+    <div id="status"><span id="pos"></span><span id="count"></span><span id="msg"></span></div>
+  </div>
+</div>
+<script src="lane_math.js"></script>
+<script src="rmf_graph_core.js"></script>
+<script>
+'use strict';
+const R = window.RmfGraph, LM = window.LaneMath;
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+const STORE = 'rmfLaneMaker';
+let G = R.empty(), MAP = null, view = { s: 60, x: 400, y: 300 };
+let mode = 'lane', from = null, sel = null, mouse = null, pan = null, drag = null, undos = [], redos = [];
+
+const msg = (t, c) => { $('msg').textContent = t; $('msg').className = c || ''; };
+// (u, v) = world turned by the straighten angle: what is horizontal / vertical on screen
+const axisRad = () => (G.axis || 0) * Math.PI / 180;
+const uv = (x, y) => { const c = Math.cos(axisRad()), s = Math.sin(axisRad()); return { x: c * x + s * y, y: -s * x + c * y }; };
+const xy = (u, v) => { const c = Math.cos(axisRad()), s = Math.sin(axisRad()); return { x: c * u - s * v, y: s * u + c * v }; };
+const w2s = (x, y) => { const p = uv(x, y); return [view.x + p.x * view.s, view.y - p.y * view.s]; };
+const s2uv = (px, py) => ({ x: (px - view.x) / view.s, y: (view.y - py) / view.s });
+const s2w = (px, py) => { const p = s2uv(px, py); return xy(p.x, p.y); };
+const centre = (p, r) => { const q = uv(p.x, p.y); view.x = r.width / 2 - q.x * view.s; view.y = r.height / 2 + q.y * view.s; };
+let last = null, pending = null;               // previous lane length; line waiting for its point count
+const node = id => G.nodes.find(n => n.id === id);
+
+/* ---------------- history ---------------- */
+function change(fn) {
+  undos.push(JSON.stringify(G)); if (undos.length > 200) undos.shift();
+  redos = [];
+  closeFill();
+  fn();
+  refresh();
+}
+function step(a, b) {
+  if (!a.length) return;
+  b.push(JSON.stringify(G)); G = JSON.parse(a.pop()); from = sel = last = null; closeFill(); refresh();
+}
+function refresh() {
+  if (from && !node(from)) from = null;
+  try { localStorage.setItem(STORE, JSON.stringify(G)); } catch (e) { /* storage off: no autosave */ }
+  $('building').value = G.building; $('level').value = G.level;
+  $('count').textContent = `${G.nodes.length} waypoints · ${R.directed(G).length} lanes in the file`;
+  $('axis').value = G.axis || 0;
+  showOrigin(); showSelected(); showChecks(); draw();
+}
+function showOrigin() {
+  if (!MAP) { $('yaw').value = G.mapYaw ?? 0; $('originInfo').textContent = 'Load a map to use the yaw.'; return; }
+  const deg = G.mapYaw ?? MAP.fileYaw, t = (MAP.yaw = deg * Math.PI / 180, R.topLeft(MAP));
+  $('yaw').value = +deg.toFixed(3);
+  $('originInfo').innerHTML = `RMF Site Editor origin (top-left): x <b>${t.x.toFixed(3)}</b>, y <b>${t.y.toFixed(3)}</b>, ${+(1 / MAP.res).toFixed(2)} px/m` +
+    (Math.abs(deg - MAP.fileYaw) > 1e-6 ? '<br><span class="bad">Yaw differs from the map file. Robots only agree if their map uses the same yaw, and Nav2 costmaps and AMCL may ignore it.</span>' : '');
+}
+
+/* ---------------- map ---------------- */
+function setMap(name, meta, gray, w, h) {
+  const img = document.createElement('canvas'); img.width = w; img.height = h;
+  const c = img.getContext('2d'), d = c.createImageData(w, h);
+  for (let i = 0; i < w * h; i++) { d.data[4 * i] = d.data[4 * i + 1] = d.data[4 * i + 2] = gray[i]; d.data[4 * i + 3] = 255; }
+  c.putImageData(d, 0, 0);
+  MAP = { img, w, h, name, meta, res: meta.resolution, ox: meta.origin[0], oy: meta.origin[1], fileYaw: (meta.origin[2] || 0) * 180 / Math.PI, occ: LM.occupancyFromGray(gray, meta) };
+  if (!G.nodes.length || G.mapYaw === null) G.mapYaw = MAP.fileYaw;
+  $('mapInfo').innerHTML = `<b>${name}</b> · ${w}×${h} px = ${(w * MAP.res).toFixed(2)}×${(h * MAP.res).toFixed(2)} m<br>` +
+    `${MAP.res} m/px = <b>${+(1 / MAP.res).toFixed(2)} px per metre</b> · origin (${MAP.ox}, ${MAP.oy}), read from the yaml`;
+  msg(`Map loaded: ${name}`, 'ok');
+  refresh(); fit();
+}
+async function pixels(blobOrNull, buf, name) {
+  if (/\.pgm$/i.test(name)) { const p = LM.parsePGM(new Uint8Array(buf)); return [p.data, p.width, p.height]; }
+  const bmp = await createImageBitmap(blobOrNull), c = document.createElement('canvas');
+  c.width = bmp.width; c.height = bmp.height;
+  const x = c.getContext('2d'); x.drawImage(bmp, 0, 0);
+  const d = x.getImageData(0, 0, c.width, c.height).data, g = new Uint8Array(c.width * c.height);
+  for (let i = 0; i < g.length; i++) g[i] = Math.round(0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2]);
+  return [g, c.width, c.height];
+}
+async function loadMapFiles(files) {
+  const list = [...files], yf = list.find(f => /\.ya?ml$/i.test(f.name)), im = list.find(f => /\.(pgm|png)$/i.test(f.name));
+  if (!yf || !im) return msg('Select BOTH the map .yaml and its .pgm (Ctrl+click).', 'warn');
+  const meta = LM.parseMapYaml(await yf.text());
+  if (!meta.resolution || !Array.isArray(meta.origin)) return msg('That yaml is not a map yaml (needs resolution and origin).', 'bad');
+  setMap(im.name, meta, ...await pixels(im, await im.arrayBuffer(), im.name));
+}
+function openGraph(text, name) {
+  let g;
+  try { g = R.fromNavYaml(text); } catch (e) { return msg(`Could not read ${name}: ${e.message}`, 'bad'); }
+  change(() => { g.mapYaw = MAP ? G.mapYaw : null; g.axis = G.axis; G = g; from = sel = last = null; });
+  if (!MAP) fit();
+  msg(`Opened ${name}: ${g.nodes.length} waypoints.`, 'ok');
+}
+function fit() {
+  const r = $('wrap').getBoundingClientRect();
+  let pts = G.nodes;
+  if (MAP) pts = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([i, j]) => R.mapToWorld(MAP, i * MAP.w * MAP.res, j * MAP.h * MAP.res));
+  const q = pts.length ? pts.map(p => uv(p.x, p.y)) : [{ x: -5, y: -5 }, { x: 5, y: 5 }];
+  const x0 = Math.min(...q.map(p => p.x)), x1 = Math.max(...q.map(p => p.x)), y0 = Math.min(...q.map(p => p.y)), y1 = Math.max(...q.map(p => p.y));
+  view.s = 0.95 * Math.min(r.width / Math.max(x1 - x0, 2), r.height / Math.max(y1 - y0, 2));
+  view.x = r.width / 2 - (x0 + x1) / 2 * view.s;
+  view.y = r.height / 2 + (y0 + y1) / 2 * view.s;
+  draw();
+}
+function zoomTo(ids) {
+  const p = ids.map(node).filter(Boolean); if (!p.length) return;
+  view.s = Math.max(view.s, 90);
+  centre(p[0], $('wrap').getBoundingClientRect());
+  sel = { node: p[0].id }; showSelected(); draw();
+}
+
+/* ---------------- picking and snapping ---------------- */
+function nodeAt(px, py) {
+  let best = null, bd = 10;
+  for (const n of G.nodes) { const [x, y] = w2s(n.x, n.y), d = Math.hypot(x - px, y - py); if (d < bd) { best = n; bd = d; } }
+  return best;
+}
+function laneAt(px, py) {
+  let best = null, bd = 8;
+  for (const l of G.lanes) {
+    const [ax, ay] = w2s(node(l.a).x, node(l.a).y), [bx, by] = w2s(node(l.b).x, node(l.b).y);
+    const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)));
+    const d = Math.hypot(ax + t * dx - px, ay + t * dy - py);
+    if (d < bd) { best = { lane: l, t }; bd = d; }
+  }
+  return best;
+}
+/** Where a click would land: an existing waypoint, a point on a lane, or a free point (aligned to others). */
+function target(px, py) {
+  const hit = nodeAt(px, py);
+  if (hit) return { x: hit.x, y: hit.y, node: hit };
+  const p = s2uv(px, py), drawing = (mode === 'lane' || mode === 'fill') && from;
+  const start = drawing ? uv(node(from).x, node(from).y) : mode === 'fill' && pending === null && fillStart ? uv(fillStart.x, fillStart.y) : null;
+  let lockX = false, lockY = false;
+  if (start && $('ortho').checked) {
+    if (Math.abs(p.x - start.x) > Math.abs(p.y - start.y)) { p.y = start.y; lockY = true; }
+    else { p.x = start.x; lockX = true; }
+  }
+  const on = laneAt(px, py);
+  if (on && mode !== 'select') {
+    const a = uv(node(on.lane.a).x, node(on.lane.a).y), b = uv(node(on.lane.b).x, node(on.lane.b).y);
+    let x = a.x + on.t * (b.x - a.x), y = a.y + on.t * (b.y - a.y);
+    if (lockY && Math.abs(a.x - b.x) < 1e-6) y = start.y;
+    if (lockX && Math.abs(a.y - b.y) < 1e-6) x = start.x;
+    return Object.assign(xy(x, y), { lane: on.lane });
+  }
+  let aligned = false;
+  for (const n of G.nodes) {                       // line up with existing waypoints
+    const q = uv(n.x, n.y);
+    if (!lockX && Math.abs(q.x - p.x) * view.s < 7) { p.x = q.x; lockX = aligned = true; }
+    if (!lockY && Math.abs(q.y - p.y) * view.s < 7) { p.y = q.y; lockY = aligned = true; }
+  }
+  if (mode === 'lane' && start && last && !aligned) {   // same length as the previous lane
+    const len = Math.hypot(p.x - start.x, p.y - start.y);
+    if (len && Math.abs(len - last) * view.s < 7) { p.x = start.x + (p.x - start.x) * last / len; p.y = start.y + (p.y - start.y) * last / len; }
+  }
+  return xy(p.x, p.y);
+}
+function makeNode(t, props, name) {
+  if (t.node) return t.node;
+  const n = R.addNode(G, t.x, t.y, name ?? ($('autoName').checked ? R.nextName(G) : ''), props);
+  if (t.lane && G.lanes.includes(t.lane)) R.splitLane(G, t.lane, n.id);
+  return n;
+}
+function dockName() { let i = 1; while (G.nodes.some(n => n.name === `dock${i}`)) i++; return `dock${i}`; }
+
+/* ---------------- line with N points ---------------- */
+let fillStart = null;                           // first end, before the second click
+function closeFill() { pending = null; $('fillBox').hidden = true; }
+function cancelFill() { fillStart = null; closeFill(); draw(); }
+function openFill(a, b, px, py) {
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  if (len < 0.05) return;
+  pending = { a, b, len, two: $('two').checked };
+  const box = $('fillBox'), r = $('wrap').getBoundingClientRect();
+  box.hidden = false;
+  box.style.left = Math.max(0, Math.min(px + 14, r.width - 250)) + 'px';
+  box.style.top = Math.max(0, Math.min(py + 14, r.height - 180)) + 'px';
+  $('fillLen').textContent = `Length ${len.toFixed(2)} m`;
+  setFill(Math.max(0, Math.round(len / (Number($('spacing').value) || 1)) - 1));
+  setTimeout(() => { $('fillN').focus(); $('fillN').select(); });   // after the mouse press has moved the focus
+}
+function setFill(n, typingGap) {
+  n = Math.max(0, Math.min(500, Math.round(n) || 0));
+  pending.n = n;
+  if (document.activeElement !== $('fillN')) $('fillN').value = n;
+  if (!typingGap) $('fillGap').value = +(pending.len / (n + 1)).toFixed(3);
+  const skipped = R.nodesBetween(G, pending.a, pending.b).length;
+  $('fillNote').innerHTML = `${n} points, ${n + 1} equal gaps of <b>${(pending.len / (n + 1)).toFixed(3)} m</b>` +
+    (skipped ? `<br><span class="bad">${skipped} waypoint(s) already sit on this line and will not be joined.</span>` : '');
+  draw();
+}
+function createFill() {
+  if (!pending) return;
+  const { a, b, n, two } = pending, auto = $('autoName').checked;
+  change(() => {
+    const start = makeNode(a);
+    if (b.node || !auto) { const end = makeNode(b); R.addLane(G, R.fill(G, start.id, end.id, n, two, auto), end.id, two); return; }
+    // number in driving order: the far end gets its name after the points in between
+    const end = makeNode(b, undefined, '');
+    const tail = R.fill(G, start.id, end.id, n, two, true);
+    end.name = R.nextName(G);
+    G.nodes.splice(G.nodes.indexOf(end), 1); G.nodes.push(end);
+    R.addLane(G, tail, end.id, two);
+  });
+  fillStart = null; draw();
+}
+
+/* ---------------- actions ---------------- */
+function click(px, py) {
+  if (mode === 'delete') {
+    const n = nodeAt(px, py), l = !n && laneAt(px, py);
+    if (n) change(() => R.removeNode(G, n.id));
+    else if (l) change(() => G.lanes.splice(G.lanes.indexOf(l.lane), 1));
+    return;
+  }
+  if (mode === 'select') {
+    const n = nodeAt(px, py), l = !n && laneAt(px, py);
+    sel = n ? { node: n.id } : l ? { lane: G.lanes.indexOf(l.lane) } : null;
+    if (n) drag = { id: n.id, before: JSON.stringify(G), moved: false, px, py };
+    showSelected(); draw(); return;
+  }
+  if (mode === 'fill') {
+    if (pending) return;                       // answer the box first
+    const t = target(px, py);
+    if (!fillStart) { fillStart = t; msg('Now click where the line ends.'); draw(); }
+    else openFill(fillStart, t, px, py);
+    return;
+  }
+  const t = target(px, py);
+  if (mode === 'point') { if (!t.node) change(() => { sel = { node: makeNode(t).id }; }); return; }
+  if (mode === 'dock') {
+    const flags = { is_charger: true, is_parking_spot: true, is_holding_point: true };
+    change(() => {
+      if (t.node) { Object.assign(t.node.props, flags); if (!/dock/.test(t.node.name)) t.node.name = dockName(); sel = { node: t.node.id }; }
+      else sel = { node: makeNode(t, flags, dockName()).id };
+    });
+    return;
+  }
+  // lane
+  if (!from && t.node) { from = t.node.id; last = null; msg(`Drawing from ${t.node.name || 'waypoint'}…`); draw(); return; }
+  const prevStart = from && node(from), length = prevStart ? Math.hypot(t.x - prevStart.x, t.y - prevStart.y) : null;
+  change(() => {
+    const start = from && node(from), every = Number($('spacing').value);
+    const parts = start && every > 0 && !(t.node && t.node.id === start.id) ? Math.max(1, Math.round(Math.hypot(t.x - start.x, t.y - start.y) / every)) : 1;
+    let prev = start && start.id;
+    for (let i = 1; i < parts; i++) {             // in-between waypoints first, so they are numbered in driving order
+      const m = makeNode({ x: start.x + (t.x - start.x) * i / parts, y: start.y + (t.y - start.y) * i / parts });
+      R.addLane(G, prev, m.id, $('two').checked); prev = m.id;
+    }
+    const end = makeNode(t);
+    if (prev) R.addLane(G, prev, end.id, $('two').checked);
+    from = end.id;
+  });
+  last = length;
+}
+
+/* ---------------- side panels ---------------- */
+function field(label, input) { const r = document.createElement('label'); r.className = 'row'; const s = document.createElement('span'); s.textContent = label; r.append(s, input); return r; }
+function input(type, value, onchange) {
+  const i = document.createElement('input'); i.type = type;
+  if (type === 'checkbox') i.checked = value; else i.value = value;
+  if (type === 'number') i.step = '0.05';
+  i.onchange = () => onchange(type === 'checkbox' ? i.checked : type === 'number' ? Number(i.value) : i.value.trim());
+  return i;
+}
+function button(text, onclick) { const b = document.createElement('button'); b.textContent = text; b.onclick = onclick; return b; }
+function showSelected() {
+  const box = $('sel'); box.textContent = '';
+  const n = sel && sel.node && node(sel.node), l = sel && sel.lane !== undefined && G.lanes[sel.lane];
+  if (n) {
+    box.append(field(`Name (#${G.nodes.indexOf(n)})`, input('text', n.name, v => change(() => { n.name = v; }))),
+      field('x (m)', input('number', +n.x.toFixed(3), v => change(() => { n.x = v; }))),
+      field('y (m)', input('number', +n.y.toFixed(3), v => change(() => { n.y = v; }))));
+    for (const f of R.FLAGS) box.append(field(f, input('checkbox', !!n.props[f], v => change(() => { if (v) n.props[f] = true; else delete n.props[f]; }))));
+  } else if (l) {
+    const a = node(l.a), b = node(l.b);
+    box.textContent = `Lane ${a.name || '?'} ${l.two ? '↔' : '→'} ${b.name || '?'} · ${Math.hypot(b.x - a.x, b.y - a.y).toFixed(2)} m`;
+    const d = document.createElement('div'); d.className = 'btns';
+    d.append(button(l.two ? 'Make one-way' : 'Make two-way', () => change(() => { l.two = !l.two; })),
+      button('Reverse', () => change(() => { [l.a, l.b] = [l.b, l.a]; [l.props, l.back] = [l.back, l.props]; })),
+      button('Delete', () => change(() => { G.lanes.splice(sel.lane, 1); sel = null; })));
+    box.append(d);
+  } else box.textContent = 'Nothing selected (use Select).';
+}
+function showChecks() {
+  const box = $('checks'); box.textContent = '';
+  const list = R.check(G, MAP, Number($('radius').value));
+  if (!list.length) { box.innerHTML = G.nodes.length ? '<span class="ok">No problems found.</span>' : ''; return; }
+  list.sort((a, b) => (a.level === 'bad' ? 0 : 1) - (b.level === 'bad' ? 0 : 1));
+  for (const i of list.slice(0, 40)) { const b = button(i.text, () => zoomTo(i.ids)); b.className = 'issue ' + i.level; box.append(b); }
+  if (list.length > 40) box.append(`… and ${list.length - 40} more`);
+}
+
+/* ---------------- drawing ---------------- */
+function arrow(ax, ay, bx, by, t) {
+  const x = ax + (bx - ax) * t, y = ay + (by - ay) * t, a = Math.atan2(by - ay, bx - ax);
+  ctx.beginPath(); ctx.moveTo(x + 6 * Math.cos(a), y + 6 * Math.sin(a));
+  ctx.lineTo(x + 6 * Math.cos(a + 2.5), y + 6 * Math.sin(a + 2.5)); ctx.lineTo(x + 6 * Math.cos(a - 2.5), y + 6 * Math.sin(a - 2.5)); ctx.fill();
+}
+function draw() {
+  const r = $('wrap').getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(r.width * dpr) || cv.height !== Math.round(r.height * dpr)) {
+    cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+    cv.style.width = r.width + 'px'; cv.style.height = r.height + 'px';
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, r.width, r.height);
+  if (MAP) {
+    ctx.imageSmoothingEnabled = false;
+    const px = (i, j) => { const p = R.mapToWorld(MAP, i * MAP.res, (MAP.h - j) * MAP.res); return w2s(p.x, p.y); };
+    const o = px(0, 0), a = px(MAP.w, 0), b = px(0, MAP.h);       // image corners: top-left, top-right, bottom-left
+    ctx.save();
+    ctx.transform((a[0] - o[0]) / MAP.w, (a[1] - o[1]) / MAP.w, (b[0] - o[0]) / MAP.h, (b[1] - o[1]) / MAP.h, o[0], o[1]);
+    ctx.drawImage(MAP.img, 0, 0);
+    ctx.restore();
+  }
+  const [zx, zy] = w2s(0, 0);                     // map origin (0, 0)
+  ctx.lineWidth = 2;
+  const c = Math.cos(axisRad()) * 30, sn = Math.sin(axisRad()) * 30;
+  ctx.strokeStyle = '#d64545'; ctx.beginPath(); ctx.moveTo(zx, zy); ctx.lineTo(zx + c, zy + sn); ctx.stroke();
+  ctx.strokeStyle = '#1f9d55'; ctx.beginPath(); ctx.moveTo(zx, zy); ctx.lineTo(zx + sn, zy - c); ctx.stroke();
+  G.lanes.forEach((l, i) => {
+    const a = node(l.a), b = node(l.b), [ax, ay] = w2s(a.x, a.y), [bx, by] = w2s(b.x, b.y);
+    ctx.strokeStyle = ctx.fillStyle = sel && sel.lane === i ? '#e0218a' : l.two ? '#1f9d55' : '#2f6fde';
+    ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+    if (!l.two) arrow(ax, ay, bx, by, 0.55);
+    if ($('lengths').checked && Math.hypot(bx - ax, by - ay) > 55) tag(Math.hypot(b.x - a.x, b.y - a.y).toFixed(2), (ax + bx) / 2 + 4, (ay + by) / 2 - 4, '#333');
+  });
+  ctx.font = '11px system-ui';
+  for (const n of G.nodes) {
+    const [x, y] = w2s(n.x, n.y);
+    ctx.fillStyle = n.props.is_charger ? '#e07b00' : '#2f6fde';
+    if (n.props.is_charger) ctx.fillRect(x - 5, y - 5, 10, 10);
+    else { ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fill(); }
+    if ((sel && sel.node === n.id) || from === n.id) { ctx.strokeStyle = '#e0218a'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(x, y, 9, 0, 7); ctx.stroke(); }
+    if (n.name && view.s > 30) {
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.strokeText(n.name, x + 7, y - 6);
+      ctx.fillStyle = '#111'; ctx.fillText(n.name, x + 7, y - 6);
+    }
+  }
+  const dashed = (p, q) => {
+    const [ax, ay] = w2s(p.x, p.y), [bx, by] = w2s(q.x, q.y);
+    ctx.setLineDash([5, 4]); ctx.strokeStyle = '#e0218a'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); ctx.setLineDash([]);
+    return [bx, by];
+  };
+  if (mouse && from && mode === 'lane') {
+    const t = target(mouse.px, mouse.py), s = node(from), [bx, by] = dashed(s, t), len = Math.hypot(t.x - s.x, t.y - s.y);
+    const diff = last === null ? 0 : len - last;
+    tag(`${len.toFixed(2)} m` + (last === null ? '' : Math.abs(diff) < 0.005 ? ` = previous ${last.toFixed(2)}` : `  (previous ${last.toFixed(2)}, ${diff > 0 ? '+' : ''}${diff.toFixed(2)})`), bx + 10, by + 16, '#e0218a');
+  }
+  if (mode === 'fill' && (fillStart || pending)) {
+    const a = pending ? pending.a : fillStart, b = pending ? pending.b : mouse && target(mouse.px, mouse.py);
+    if (!b) return;
+    const [bx, by] = dashed(a, b);
+    if (!pending) return tag(`${Math.hypot(b.x - a.x, b.y - a.y).toFixed(2)} m`, bx + 10, by + 16, '#e0218a');
+    ctx.fillStyle = '#e0218a';
+    for (let i = 0; i <= pending.n + 1; i++) {
+      const [x, y] = w2s(a.x + (b.x - a.x) * i / (pending.n + 1), a.y + (b.y - a.y) * i / (pending.n + 1));
+      ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fill();
+    }
+  }
+}
+function tag(text, x, y, color) {
+  ctx.font = '11px system-ui'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,.9)';
+  ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y);
+}
+
+/* ---------------- input ---------------- */
+const at = e => { const r = cv.getBoundingClientRect(); return { px: e.clientX - r.left, py: e.clientY - r.top }; };
+cv.oncontextmenu = e => e.preventDefault();
+cv.addEventListener('wheel', e => {
+  e.preventDefault();
+  const { px, py } = at(e), w = s2uv(px, py);
+  view.s = Math.max(3, Math.min(1500, view.s * Math.pow(1.0015, -e.deltaY)));
+  view.x = px - w.x * view.s; view.y = py + w.y * view.s; draw();
+}, { passive: false });
+cv.onmousedown = e => {
+  const { px, py } = at(e);
+  if (e.button === 0) click(px, py);
+  else pan = { px, py, x: view.x, y: view.y, moved: false };
+};
+window.addEventListener('mousemove', e => {
+  const { px, py } = at(e); mouse = { px, py };
+  const w = s2w(px, py); $('pos').textContent = `x ${w.x.toFixed(2)}  y ${w.y.toFixed(2)} m`;
+  if (pan) { view.x = pan.x + px - pan.px; view.y = pan.y + py - pan.py; if (Math.hypot(px - pan.px, py - pan.py) > 4) pan.moved = true; }
+  if (drag && node(drag.id) && (drag.moved || Math.hypot(px - drag.px, py - drag.py) > 4)) {
+    drag.moved = true;
+    const n = node(drag.id), p = s2uv(px, py);
+    for (const m of G.nodes) if (m !== n) {
+      const q = uv(m.x, m.y);
+      if (Math.abs(q.x - p.x) * view.s < 7) p.x = q.x;
+      if (Math.abs(q.y - p.y) * view.s < 7) p.y = q.y;
+    }
+    Object.assign(n, xy(p.x, p.y));
+  }
+  draw();
+});
+window.addEventListener('mouseup', () => {
+  if (pan && !pan.moved) { from = last = null; if (mode === 'fill') cancelFill(); draw(); }
+  pan = null;
+  if (drag && drag.moved) { undos.push(drag.before); redos = []; refresh(); }
+  drag = null;
+});
+function setMode(m) {
+  mode = m; from = null; sel = null; last = null; cancelFill();
+  document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
+  showSelected(); draw();
+}
+document.querySelectorAll('[data-mode]').forEach(b => { b.onclick = () => setMode(b.dataset.mode); });
+window.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') return;
+  const k = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); step(e.shiftKey ? redos : undos, e.shiftKey ? undos : redos); }
+  else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); step(redos, undos); }
+  else if (e.ctrlKey || e.metaKey) return;
+  else if (k === 'escape') { from = null; sel = null; last = null; cancelFill(); showSelected(); draw(); }
+  else if (k === 't') $('two').checked = !$('two').checked;
+  else if (k === 's') { $('ortho').checked = !$('ortho').checked; draw(); }
+  else if ({ l: 1, f: 1, p: 1, d: 1, v: 1, x: 1 }[k]) setMode({ l: 'lane', f: 'fill', p: 'point', d: 'dock', v: 'select', x: 'delete' }[k]);
+});
+
+function download(name, text) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function exportFile(name, text) {
+  if (!G.nodes.length) return msg('Nothing to export yet.', 'warn');
+  const bad = R.check(G, MAP, Number($('radius').value)).filter(i => i.level === 'bad').length;
+  download(name, text);
+  msg(`Exported ${name}${bad ? `, but ${bad} problem(s) are listed under Checks` : ''}.`, bad ? 'warn' : 'ok');
+}
+$('expYaml').onclick = () => exportFile('0.yaml', R.toNavYaml(G));
+$('expJson').onclick = () => exportFile('nav_graph.json', R.toJson(G));
+$('mapFiles').onchange = e => loadMapFiles(e.target.files).catch(err => msg('Map load failed: ' + err.message, 'bad'));
+$('graphFile').onchange = async e => { const f = e.target.files[0]; if (f) openGraph(await f.text(), f.name); e.target.value = ''; };
+$('building').onchange = e => change(() => { G.building = e.target.value.trim() || G.building; });
+$('level').onchange = e => change(() => { G.level = e.target.value.trim() || G.level; });
+$('radius').onchange = () => showChecks();
+$('lengths').onchange = draw;
+$('axis').oninput = e => {
+  const r = $('wrap').getBoundingClientRect(), mid = s2w(r.width / 2, r.height / 2);
+  G.axis = Number(e.target.value) || 0; last = null; centre(mid, r); draw();
+  try { localStorage.setItem(STORE, JSON.stringify(G)); } catch (err) { /* storage off */ }
+};
+$('yaw').onchange = e => {
+  if (!MAP) return refresh();
+  const deg = Number(e.target.value) || 0, old = G.mapYaw ?? MAP.fileYaw;
+  change(() => { R.turnNodes(G, MAP.ox, MAP.oy, (deg - old) * Math.PI / 180); G.mapYaw = deg; });
+};
+$('expMap').onclick = () => {
+  if (!MAP) return msg('Load a map first.', 'warn');
+  const m = MAP.meta, yaw = +((G.mapYaw ?? MAP.fileYaw) * Math.PI / 180).toFixed(6);
+  download('map.yaml', `image: ${m.image || MAP.name}\nmode: ${m.mode || 'trinary'}\nresolution: ${m.resolution}\norigin: [${MAP.ox}, ${MAP.oy}, ${yaw}]\n` +
+    `negate: ${m.negate ?? 0}\noccupied_thresh: ${m.occupied_thresh ?? 0.65}\nfree_thresh: ${m.free_thresh ?? 0.25}\n`);
+  msg('Exported map.yaml.', 'ok');
+};
+$('fillN').oninput = e => setFill(Number(e.target.value));
+$('fillGap').oninput = e => { const gap = Number(e.target.value); if (gap > 0) setFill(pending.len / gap - 1, true); };
+$('fillGap').onchange = () => setFill(pending.n);
+$('fillOk').onclick = createFill;
+$('fillNo').onclick = cancelFill;
+$('fillBox').onkeydown = e => { if (e.key === 'Enter') createFill(); else if (e.key === 'Escape') cancelFill(); e.stopPropagation(); };
+$('undo').onclick = () => step(undos, redos);
+$('redo').onclick = () => step(redos, undos);
+$('fit').onclick = fit;
+$('clear').onclick = () => { if (G.nodes.length) change(() => { G = Object.assign(R.empty(), { mapYaw: G.mapYaw, axis: G.axis }); from = sel = last = null; }); };
+new ResizeObserver(draw).observe($('wrap'));
+
+/* ---------------- start ---------------- */
+(async function start() {
+  try { const saved = JSON.parse(localStorage.getItem(STORE)); if (saved && saved.nodes) G = saved; } catch (e) { /* ignore */ }
+  setMode('lane'); refresh(); fit();
+  if (G.nodes.length) msg('Restored your last drawing. Load the map again to see it underneath.', 'warn');
+  // ?map=testmap/x.yaml&graph=testmap/y.yaml loads files from the served folder
+  const q = new URLSearchParams(location.search);
+  if (q.get('map')) {
+    const url = q.get('map'), meta = LM.parseMapYaml(await (await fetch(url)).text());
+    const img = url.slice(0, url.lastIndexOf('/') + 1) + meta.image, res = await (await fetch(img)).blob();
+    setMap(meta.image, meta, ...await pixels(res, await res.arrayBuffer(), img));
+  }
+  if (q.get('graph')) openGraph(await (await fetch(q.get('graph'))).text(), q.get('graph'));
+})();
+</script>
+</body>
+</html>

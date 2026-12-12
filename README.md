@@ -2,6 +2,8 @@
 
 Turn a **map** into an **AprilTag graph** for a differential-drive AGV: where to put every tag, which tags are joined by lanes, and the exact coordinates, in your map's frame **and** in the simulator's frame, ready to drop into Gazebo.
 
+**Straight RMF lanes** for the fleet adapters (export `0.yaml` directly): see [README_RMF.md](README_RMF.md).
+
 ![Overview: auto layout on the warehouse map](docs/images/01_overview_auto_layout.jpg)
 
 *The warehouse map with the automatic layout: 269 tags (orange dots) joined by 413 lanes (blue). The green dot is **tag 1** (the robot's start) and the purple cross is the **simulator's origin**.*
