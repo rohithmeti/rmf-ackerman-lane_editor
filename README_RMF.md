@@ -26,6 +26,9 @@ Demo with the current fleet graph on the CAAR lab hall map:
 | `X` | delete |
 | `T` / `S` | two-way on/off, straight H/V on/off |
 
+Arrows show the driving direction: blue with one arrow = one-way, green with two opposite arrows = two-way.
+To flip a lane, select it (`V`) and press *Reverse*.
+
 While drawing lanes, the pointer shows the new length and how it compares with the previous one, and snaps to
 the same length when close.
 

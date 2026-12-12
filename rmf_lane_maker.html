@@ -382,10 +382,15 @@ function showChecks() {
 }
 
 /* ---------------- drawing ---------------- */
-function arrow(ax, ay, bx, by, t) {
-  const x = ax + (bx - ax) * t, y = ay + (by - ay) * t, a = Math.atan2(by - ay, bx - ax);
-  ctx.beginPath(); ctx.moveTo(x + 6 * Math.cos(a), y + 6 * Math.sin(a));
-  ctx.lineTo(x + 6 * Math.cos(a + 2.5), y + 6 * Math.sin(a + 2.5)); ctx.lineTo(x + 6 * Math.cos(a - 2.5), y + 6 * Math.sin(a - 2.5)); ctx.fill();
+/** Direction mark on a lane from a to b (screen points), at fraction t: filled head with a white rim. */
+function arrow(ax, ay, bx, by, t, color) {
+  const len = Math.hypot(bx - ax, by - ay);
+  if (len < 8) return;
+  const h = Math.max(5, Math.min(11, len * 0.28)), a = Math.atan2(by - ay, bx - ax);
+  const x = ax + (bx - ax) * t, y = ay + (by - ay) * t;
+  const pt = (d, side) => [x + d * Math.cos(a) - side * Math.sin(a), y + d * Math.sin(a) + side * Math.cos(a)];
+  ctx.beginPath(); ctx.moveTo(...pt(h * 0.7, 0)); ctx.lineTo(...pt(-h * 0.6, h * 0.65)); ctx.lineTo(...pt(-h * 0.6, -h * 0.65)); ctx.closePath();
+  ctx.lineJoin = 'round'; ctx.lineWidth = 2.5; ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.fillStyle = color; ctx.fill();
 }
 function draw() {
   const r = $('wrap').getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
@@ -410,10 +415,11 @@ function draw() {
   ctx.strokeStyle = '#1f9d55'; ctx.beginPath(); ctx.moveTo(zx, zy); ctx.lineTo(zx + sn, zy - c); ctx.stroke();
   G.lanes.forEach((l, i) => {
     const a = node(l.a), b = node(l.b), [ax, ay] = w2s(a.x, a.y), [bx, by] = w2s(b.x, b.y);
-    ctx.strokeStyle = ctx.fillStyle = sel && sel.lane === i ? '#e0218a' : l.two ? '#1f9d55' : '#2f6fde';
-    ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
-    if (!l.two) arrow(ax, ay, bx, by, 0.55);
-    if ($('lengths').checked && Math.hypot(bx - ax, by - ay) > 55) tag(Math.hypot(b.x - a.x, b.y - a.y).toFixed(2), (ax + bx) / 2 + 4, (ay + by) / 2 - 4, '#333');
+    const color = sel && sel.lane === i ? '#e0218a' : l.two ? '#1f9d55' : '#2f6fde';
+    ctx.strokeStyle = color; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+    if (l.two) { arrow(ax, ay, bx, by, 0.66, color); arrow(bx, by, ax, ay, 0.66, color); }   // one each way
+    else arrow(ax, ay, bx, by, 0.55, color);
+    if ($('lengths').checked && Math.hypot(bx - ax, by - ay) > 55) tag(Math.hypot(b.x - a.x, b.y - a.y).toFixed(2), (ax + bx) / 2 + (Math.abs(by - ay) > Math.abs(bx - ax) ? 10 : -10), (ay + by) / 2 + (Math.abs(by - ay) > Math.abs(bx - ax) ? 4 : -10), '#333');
   });
   ctx.font = '11px system-ui';
   for (const n of G.nodes) {
@@ -431,6 +437,8 @@ function draw() {
     const [ax, ay] = w2s(p.x, p.y), [bx, by] = w2s(q.x, q.y);
     ctx.setLineDash([5, 4]); ctx.strokeStyle = '#e0218a'; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); ctx.setLineDash([]);
+    arrow(ax, ay, bx, by, 0.55, '#e0218a');                 // the direction the lane will have
+    if ($('two').checked) arrow(bx, by, ax, ay, 0.8, '#e0218a');
     return [bx, by];
   };
   if (mouse && from && mode === 'lane') {
@@ -504,7 +512,7 @@ window.addEventListener('keydown', e => {
   else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); step(redos, undos); }
   else if (e.ctrlKey || e.metaKey) return;
   else if (k === 'escape') { from = null; sel = null; last = null; cancelFill(); showSelected(); draw(); }
-  else if (k === 't') $('two').checked = !$('two').checked;
+  else if (k === 't') { $('two').checked = !$('two').checked; draw(); }
   else if (k === 's') { $('ortho').checked = !$('ortho').checked; draw(); }
   else if ({ l: 1, f: 1, p: 1, d: 1, v: 1, x: 1 }[k]) setMode({ l: 'lane', f: 'fill', p: 'point', d: 'dock', v: 'select', x: 'delete' }[k]);
 });
@@ -528,6 +536,7 @@ $('building').onchange = e => change(() => { G.building = e.target.value.trim() 
 $('level').onchange = e => change(() => { G.level = e.target.value.trim() || G.level; });
 $('radius').onchange = () => showChecks();
 $('lengths').onchange = draw;
+$('two').onchange = draw;
 $('axis').oninput = e => {
   const r = $('wrap').getBoundingClientRect(), mid = s2w(r.width / 2, r.height / 2);
   G.axis = Number(e.target.value) || 0; last = null; centre(mid, r); draw();
