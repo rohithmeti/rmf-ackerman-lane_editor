@@ -15,8 +15,14 @@
     for (const n of g.nodes) if (/^\d+$/.test(n.name)) max = Math.max(max, Number(n.name));
     return String(max + 1);
   }
+  /** Give every waypoint without a name the next free number; returns how many were named. */
+  function numberUnnamed(g) {
+    const todo = g.nodes.filter(n => !n.name || n.name === '<Unnamed>');
+    for (const n of todo) n.name = nextName(g);
+    return todo.length;
+  }
   function addNode(g, x, y, name, props) {
-    const n = { id: g.nextId++, x, y, name: name || '', props: Object.assign(g.hold === false ? {} : { is_holding_point: true }, props) };
+    const n = { id: g.nextId++, x, y, name: name || nextName(g), props: Object.assign(g.hold === false ? {} : { is_holding_point: true }, props) };
     g.nodes.push(n);
     return n;
   }
@@ -226,7 +232,7 @@
     return out;
   }
 
-  const api = { FLAGS, empty, byId, findLane, nextName, addNode, addLane, removeNode, splitLane, fill, nodesBetween, mapToWorld, topLeft, turnNodes,
+  const api = { FLAGS, empty, byId, findLane, nextName, numberUnnamed, addNode, addLane, removeNode, splitLane, fill, nodesBetween, mapToWorld, topLeft, turnNodes,
                 fromNavYaml, toNavYaml, toJson, directed, body, coverRadius, radii, spacingNeeded, occAt, segmentStatus, check };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.RmfGraph = api;

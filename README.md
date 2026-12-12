@@ -4,6 +4,8 @@ Turn a **map** into an **AprilTag graph** for a differential-drive AGV: where to
 
 **Straight RMF lanes** for the fleet adapters (export `0.yaml` directly): see [README_RMF.md](README_RMF.md).
 
+![RMF Lane Maker](docs/images/09_rmf_lane_maker.jpg)
+
 ![Overview: auto layout on the warehouse map](docs/images/01_overview_auto_layout.jpg)
 
 *The warehouse map with the automatic layout: 269 tags (orange dots) joined by 413 lanes (blue). The green dot is **tag 1** (the robot's start) and the purple cross is the **simulator's origin**.*

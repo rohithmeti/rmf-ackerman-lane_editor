@@ -28,6 +28,8 @@ const nh = R.empty(); nh.hold = false;
 ok(!R.addNode(nh, 0, 0, '1').props.is_holding_point && R.addNode(R.empty(), 0, 0, '1').props.is_holding_point, 'the holding-point default can be switched off');
 const bz = R.empty(); bz.length = 0.32; bz.width = 0.22; const dk = R.addNode(bz, 0, 0, 'dock1', { is_charger: true });
 ok(R.body(bz, dk).length === 0.32 && R.coverRadius(0.32, 0.22) === 0.2 && R.coverRadius(0.6, 0.8) === 0.5, 'robot length x width gives the covering radius');
+const nn = R.fromNavYaml(R.toNavYaml(Object.assign(R.empty(), { nodes: [{ id: 1, x: 0, y: 0, name: '7', props: {} }, { id: 2, x: 1, y: 0, name: '', props: {} }, { id: 3, x: 2, y: 0, name: '<Unnamed>', props: {} }] })));
+ok(R.numberUnnamed(nn) === 2 && nn.nodes.map(v => v.name).join() === '7,8,9' && R.addNode(nn, 3, 0).name === '10', 'every waypoint gets a number as its name');
 const o = R.empty(), p1 = R.addNode(o, 0, 0, '1'), p2 = R.addNode(o, 1, 0, '2'), way = () => R.directed(o).map(l => l[0] + '>' + l[1]).join();
 R.addLane(o, p1.id, p2.id, true); R.addLane(o, p1.id, p2.id, false);
 ok(way() === '0>1', 'drawing one-way over a two-way lane makes it one-way');

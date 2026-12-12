@@ -4,105 +4,123 @@
 <meta charset="utf-8">
 <title>RMF Lane Maker</title>
 <style>
-  :root { --bg:#f4f5f7; --panel:#fff; --text:#1d2330; --muted:#5b6475; --line:#d9dde5; --accent:#2f6fde; --bad:#d64545; --warn:#c57f00; --ok:#1f9d55; }
+  :root { --bg:#eef0f3; --panel:#fff; --text:#1d2330; --muted:#697386; --line:#e1e4ea; --accent:#2f6fde; --bad:#d64545; --warn:#b97500; --ok:#1f9d55; --canvas:#d5d8de; }
   @media (prefers-color-scheme: dark) {
-    :root { --bg:#15181e; --panel:#1d2129; --text:#e6e9ef; --muted:#9aa3b2; --line:#2e3440; --accent:#6b9cff; --bad:#ff6b6b; --warn:#ffb547; --ok:#3ccf7d; }
+    :root { --bg:#15181e; --panel:#1d2129; --text:#e6e9ef; --muted:#9aa3b2; --line:#2e3440; --accent:#6b9cff; --bad:#ff6b6b; --warn:#ffb547; --ok:#3ccf7d; --canvas:#353a43; }
   }
   * { box-sizing:border-box; }
-  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:13px/1.4 system-ui, sans-serif; }
-  #app { display:flex; height:100vh; }
-  #side { width:310px; min-width:310px; overflow-y:auto; background:var(--panel); border-right:1px solid var(--line); padding:10px 12px 30px; }
-  #main { flex:1; display:flex; flex-direction:column; min-width:0; }
-  #wrap { flex:1; position:relative; overflow:hidden; background:#8a8f98; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:13px/1.45 system-ui, sans-serif; }
+  #app { display:grid; height:100vh; grid-template:48px 1fr 28px / 78px 1fr 280px; grid-template-areas:"top top top" "tools canvas panel" "status status status"; }
+  button, input, select, .btn { font:inherit; color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:5px 10px; }
+  button, .btn { cursor:pointer; } button:hover, .btn:hover { border-color:var(--accent); }
+  .primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  input[type=checkbox] { width:15px; height:15px; margin:0; accent-color:var(--accent); }
+  #top { grid-area:top; display:flex; align-items:center; gap:8px; padding:0 12px; background:var(--panel); border-bottom:1px solid var(--line); }
+  #top h1 { font-size:15px; margin:0 12px 0 0; }
+  .gap { flex:1; } .sep { width:1px; height:22px; background:var(--line); margin:0 4px; }
+  .btn input { display:none; }
+  #tools { grid-area:tools; display:flex; flex-direction:column; gap:4px; padding:8px 6px; background:var(--panel); border-right:1px solid var(--line); overflow-y:auto; }
+  #tools button { display:flex; flex-direction:column; align-items:center; gap:1px; padding:7px 2px; border-color:transparent; font-size:11.5px; }
+  #tools button i { font-style:normal; font-size:18px; line-height:1.1; }
+  #tools button.on { background:var(--accent); color:#fff; }
+  #wrap { grid-area:canvas; position:relative; overflow:hidden; background:var(--canvas); min-width:0; }
   canvas { position:absolute; inset:0; cursor:crosshair; }
-  #status { display:flex; gap:18px; padding:4px 10px; border-top:1px solid var(--line); background:var(--panel); white-space:nowrap; overflow:hidden; }
-  h1 { font-size:16px; margin:2px 0 6px; }
-  h2 { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:14px 0 6px; border-bottom:1px solid var(--line); padding-bottom:3px; }
-  button, input, select { font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:4px; padding:4px 8px; }
-  button { cursor:pointer; } button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
-  .btns { display:flex; flex-wrap:wrap; gap:5px; margin:5px 0; }
-  .row { display:flex; align-items:center; gap:6px; margin:4px 0; }
+  .float { position:absolute; z-index:2; background:var(--panel); border:1px solid var(--line); border-radius:8px; box-shadow:0 3px 12px rgba(0,0,0,.18); }
+  .float[hidden] { display:none; }
+  #options { top:10px; left:10px; display:flex; gap:16px; padding:7px 12px; }
+  #options label { display:flex; align-items:center; gap:6px; cursor:pointer; }
+  #options[hidden] { display:none; }
+  #hint { bottom:10px; left:50%; transform:translateX(-50%); padding:5px 14px; white-space:nowrap; pointer-events:none; color:var(--muted); }
+  #empty { top:50%; left:50%; transform:translate(-50%,-50%); padding:22px 30px; text-align:center; }
+  #empty p { margin:0 0 12px; color:var(--muted); }
+  #fillBox { width:230px; padding:10px 12px; border-color:var(--accent); }
+  #panel { grid-area:panel; overflow-y:auto; background:var(--panel); border-left:1px solid var(--line); }
+  section, details.sec { padding:10px 14px; border-bottom:1px solid var(--line); }
+  section h2, summary { font-size:13px; font-weight:600; margin:0 0 6px; }
+  summary { cursor:pointer; margin:0; } details[open] > summary { margin-bottom:8px; }
+  .row { display:flex; align-items:center; gap:8px; margin:6px 0; }
   .row > span { flex:1; }
-  .row input[type=number], .row input[type=text] { width:110px; }
-  .info { color:var(--muted); font-size:12px; }
-  .issue { display:block; width:100%; text-align:left; margin:2px 0; font-size:12px; }
+  .row input[type=number], .row input[type=text], .row select { width:112px; padding:4px 7px; }
+  .btns { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 2px; }
+  .info { color:var(--muted); font-size:12px; margin:4px 0; }
+  .issue { display:block; width:100%; text-align:left; margin:4px 0; font-size:12px; }
   .bad { color:var(--bad); } .warn { color:var(--warn); } .ok { color:var(--ok); }
-  input[type=file] { max-width:100%; font-size:12px; }
-  #fillBox { position:absolute; z-index:2; background:var(--panel); border:1px solid var(--accent); border-radius:6px; padding:8px 10px; width:230px; box-shadow:0 4px 14px rgba(0,0,0,.3); }
-  #fillBox[hidden] { display:none; }
-  kbd { border:1px solid var(--line); border-radius:3px; padding:0 4px; font-size:11px; }
+  #status { grid-area:status; display:flex; align-items:center; gap:20px; padding:0 12px; background:var(--panel); border-top:1px solid var(--line); white-space:nowrap; overflow:hidden; font-size:12px; }
 </style>
 </head>
 <body>
 <div id="app">
-  <div id="side">
+  <header id="top">
     <h1>RMF Lane Maker</h1>
+    <label class="btn" title="Select the map .yaml and .pgm together">Open map<input type="file" id="mapFiles" multiple accept=".yaml,.yml,.pgm,.png"></label>
+    <label class="btn" title="Open an existing 0.yaml">Open graph<input type="file" id="graphFile" accept=".yaml,.yml"></label>
+    <span class="sep"></span>
+    <button id="undo" title="Ctrl+Z">↶ Undo</button><button id="redo" title="Ctrl+Y">↷ Redo</button><button id="fit" title="Show the whole map">⤢ Fit</button>
+    <span class="gap"></span>
+    <button id="expJson">Export JSON</button><button id="expYaml" class="primary">Export 0.yaml</button>
+  </header>
 
-    <h2>1 · Map (select .yaml and .pgm together)</h2>
-    <input type="file" id="mapFiles" multiple accept=".yaml,.yml,.pgm,.png">
-    <div class="info" id="mapInfo">No map loaded.</div>
+  <nav id="tools">
+    <button data-mode="select" title="Tap to rename or edit, drag to move (V)"><i>➤</i>Select</button>
+    <button data-mode="lane" title="Draw lanes (L)"><i>╱</i>Lane</button>
+    <button data-mode="fill" title="Line with N equally spaced points (F)"><i>┅</i>N points</button>
+    <button data-mode="point" title="Single waypoint (P)"><i>●</i>Point</button>
+    <button data-mode="park" title="Parking spot (K)"><i>◆</i>Parking</button>
+    <button data-mode="dock" title="Charger dock (D)"><i>■</i>Dock</button>
+    <button data-mode="delete" title="Delete (X)"><i>✕</i>Delete</button>
+  </nav>
 
-    <label class="row"><span>Straighten view (°)</span><input type="number" id="axis" value="0" step="0.5"></label>
-    <div class="info">For a sideways map: turn until the walls are upright. Straight lanes then follow the walls. Coordinates do not change.</div>
-    <label class="row"><span>Map origin yaw (°)</span><input type="number" id="yaw" value="0" step="0.5"></label>
-    <div class="info" id="originInfo"></div>
-    <div class="btns"><button id="expMap">Export map yaml</button></div>
-
-    <h2>2 · Open an existing graph (optional)</h2>
-    <input type="file" id="graphFile" accept=".yaml,.yml">
-
-    <h2>3 · Draw</h2>
-    <div class="btns">
-      <button data-mode="lane">Lane <kbd>L</kbd></button>
-      <button data-mode="fill">Line with N points <kbd>F</kbd></button>
-      <button data-mode="point">Waypoint <kbd>P</kbd></button>
-      <button data-mode="park">Parking <kbd>K</kbd></button>
-      <button data-mode="dock">Charger dock <kbd>D</kbd></button>
-      <button data-mode="name">Name a place <kbd>N</kbd></button>
-      <button data-mode="select">Select / move <kbd>V</kbd></button>
-      <button data-mode="delete">Delete <kbd>X</kbd></button>
+  <div id="wrap"><canvas id="cv"></canvas>
+    <div id="options" class="float" hidden>
+      <label><input type="checkbox" id="one" checked>One-way</label>
+      <label><input type="checkbox" id="two">Two-way</label>
+      <span class="sep"></span>
+      <label title="Keep lanes horizontal or vertical (S)"><input type="checkbox" id="ortho" checked>Straight</label>
     </div>
-    <label class="row"><span>Unidirectional (one-way) <kbd>T</kbd></span><input type="checkbox" id="one" checked></label>
-    <label class="row"><span>Bidirectional (two-way) <kbd>T</kbd></span><input type="checkbox" id="two"></label>
-    <label class="row"><span>Keep lanes straight H / V <kbd>S</kbd></span><input type="checkbox" id="ortho" checked></label>
-    <label class="row"><span>Number new waypoints</span><input type="checkbox" id="autoName" checked></label>
-    <label class="row"><span>Waypoint every (m, 0 = off)</span><input type="number" id="spacing" value="0" min="0" step="0.1"></label>
-    <label class="row"><span>Show lane lengths</span><input type="checkbox" id="lengths" checked></label>
-    <label class="row"><span><b>Every waypoint is a holding point</b></span><input type="checkbox" id="hold" checked></label>
-    <div class="info">Location, parking and charger are added on top. <span style="color:#2f6fde">●</span> holding · <span style="color:#8b3fc4">◆</span> parking · <span style="color:#e07b00">■</span> charger · ○ not holding.</div>
-    <div class="btns"><button id="undo">Undo</button><button id="redo">Redo</button><button id="fit">Fit</button><button id="clear">Clear all</button></div>
-    <div class="info">Lane mode: click, click, click. <kbd>Esc</kbd> or right-click ends the chain. Clicking on a lane splits it. Wheel zooms, right-drag pans.</div>
-
-    <h2>4 · Selected</h2>
-    <div id="sel" class="info">Nothing selected (use Select).</div>
-
-    <h2>5 · Robot size and checks</h2>
-    <label class="row"><span>Robot length (m)</span><input type="number" id="len" min="0" step="0.01" placeholder="e.g. 0.32"></label>
-    <label class="row"><span>Robot width (m)</span><input type="number" id="wid" min="0" step="0.01" placeholder="e.g. 0.22"></label>
-    <div class="info">Docks are drawn as a robot of this size, to map scale. Entering both also sets the footprint radius that covers it.</div>
-    <label class="row"><span>Footprint radius (m)</span><input type="number" id="radius" value="0.2" min="0" step="0.05"></label>
-    <label class="row"><span>Vicinity radius (m)</span><input type="number" id="vicinity" value="0.6" min="0" step="0.05"></label>
-    <label class="row"><span>Show circles on every waypoint</span><input type="checkbox" id="circles"></label>
-    <div class="info">Circles show at docks (solid = footprint, dashed = vicinity). RMF itself reads these from the fleet config <b>profile</b>.</div>
-    <div id="checks" class="info"></div>
-
-    <h2>6 · Export</h2>
-    <label class="row"><span>building_name</span><input type="text" id="building"></label>
-    <label class="row"><span>Level name</span><input type="text" id="level"></label>
-    <div class="btns"><button id="expYaml">Export 0.yaml</button><button id="expJson">Export JSON</button></div>
-  </div>
-  <div id="main">
-    <div id="wrap"><canvas id="cv"></canvas>
-      <div id="fillBox" hidden>
-        <b id="fillLen"></b>
-        <label class="row"><span>Points in between</span><input type="number" id="fillN" min="0" step="1"></label>
-        <label class="row"><span>Gap (m)</span><input type="number" id="fillGap" min="0.05" step="0.1"></label>
-        <div class="info" id="fillNote"></div>
-        <div class="btns"><button id="fillOk">Create</button><button id="fillNo">Cancel</button></div>
-      </div>
+    <div id="hint" class="float"></div>
+    <div id="empty" class="float" hidden>
+      <p>Start by opening your map:<br>select the <b>.yaml</b> and <b>.pgm</b> together.</p>
+      <button class="primary" id="emptyOpen">Open map</button>
     </div>
-    <div id="status"><span id="pos"></span><span id="count"></span><span id="msg"></span></div>
+    <div id="fillBox" class="float" hidden>
+      <b id="fillLen"></b>
+      <label class="row"><span>Points in between</span><input type="number" id="fillN" min="0" step="1"></label>
+      <label class="row"><span>Gap (m)</span><input type="number" id="fillGap" min="0.05" step="0.1"></label>
+      <div class="info" id="fillNote"></div>
+      <div class="btns"><button id="fillOk" class="primary">Create</button><button id="fillNo">Cancel</button></div>
+    </div>
   </div>
+
+  <aside id="panel">
+    <section><h2 id="selTitle">Selected</h2><div id="sel"></div></section>
+    <details class="sec" id="checkSec"><summary id="checkTitle">Checks</summary><div id="checks"></div></details>
+    <details class="sec"><summary>Robot size</summary>
+      <label class="row"><span>Length (m)</span><input type="number" id="len" min="0" step="0.01" placeholder="0.32"></label>
+      <label class="row"><span>Width (m)</span><input type="number" id="wid" min="0" step="0.01" placeholder="0.22"></label>
+      <label class="row"><span>Footprint radius (m)</span><input type="number" id="radius" value="0.2" min="0" step="0.05"></label>
+      <label class="row"><span>Vicinity radius (m)</span><input type="number" id="vicinity" value="0.6" min="0" step="0.05"></label>
+      <div class="info">Docks are drawn at this size. Select a dock to see its circles. RMF reads the radii from the fleet config.</div>
+    </details>
+    <details class="sec"><summary>Map</summary>
+      <div class="info" id="mapInfo">No map loaded.</div>
+      <label class="row" title="For a sideways map: turns the view until the walls are upright. Coordinates do not change."><span>Straighten view (°)</span><input type="number" id="axis" value="0" step="0.5"></label>
+      <label class="row" title="Turns the map frame itself. The robots' map must use the same value."><span>Origin yaw (°)</span><input type="number" id="yaw" value="0" step="0.5"></label>
+      <div class="info" id="originInfo"></div>
+      <div class="btns"><button id="expMap">Export map yaml</button></div>
+    </details>
+    <details class="sec"><summary>Options</summary>
+      <label class="row"><span>All waypoints are holding points</span><input type="checkbox" id="hold" checked></label>
+      <label class="row"><span>Show lane lengths</span><input type="checkbox" id="lengths"></label>
+      <label class="row"><span>Show all robot circles</span><input type="checkbox" id="circles"></label>
+      <label class="row"><span>Auto waypoint every (m)</span><input type="number" id="spacing" value="0" min="0" step="0.1"></label>
+      <label class="row"><span>Building name</span><input type="text" id="building"></label>
+      <label class="row"><span>Level name</span><input type="text" id="level"></label>
+      <div class="info"><span style="color:#2f6fde">●</span> waypoint &nbsp; <span style="color:#8b3fc4">◆</span> parking &nbsp; <span style="color:#e07b00">■</span> dock &nbsp; ○ not holding</div>
+      <div class="btns"><button id="clear">Clear drawing</button></div>
+    </details>
+  </aside>
+
+  <footer id="status"><span id="count"></span><span id="pos"></span><span id="msg"></span></footer>
 </div>
 <script src="lane_math.js"></script>
 <script src="rmf_graph_core.js"></script>
@@ -148,6 +166,7 @@ function refresh() {
   $('hold').checked = G.hold !== false;
   $('len').value = G.length || ''; $('wid').value = G.width || '';
   $('radius').value = G.footprint ?? 0.2; $('vicinity').value = G.vicinity ?? 0.6;
+  $('empty').hidden = !!MAP || G.nodes.length > 0;
   showOrigin(); showSelected(); showChecks(); draw();
 }
 function showOrigin() {
@@ -166,6 +185,7 @@ function setMap(name, meta, gray, w, h) {
   c.putImageData(d, 0, 0);
   MAP = { img, w, h, name, meta, res: meta.resolution, ox: meta.origin[0], oy: meta.origin[1], fileYaw: (meta.origin[2] || 0) * 180 / Math.PI, occ: LM.occupancyFromGray(gray, meta) };
   if (!G.nodes.length || G.mapYaw === null) G.mapYaw = MAP.fileYaw;
+  $('empty').hidden = true;
   $('mapInfo').innerHTML = `<b>${name}</b> · ${w}×${h} px = ${(w * MAP.res).toFixed(2)}×${(h * MAP.res).toFixed(2)} m<br>` +
     `${MAP.res} m/px = <b>${+(1 / MAP.res).toFixed(2)} px per metre</b> · origin (${MAP.ox}, ${MAP.oy}), read from the yaml`;
   msg(`Map loaded: ${name}`, 'ok');
@@ -191,12 +211,13 @@ function openGraph(text, name) {
   let g;
   try { g = R.fromNavYaml(text); } catch (e) { return msg(`Could not read ${name}: ${e.message}`, 'bad'); }
   g.hold = G.hold !== false;
+  const numbered = R.numberUnnamed(g);
   Object.assign(g, { length: G.length, width: G.width, footprint: G.footprint, vicinity: G.vicinity });
   const added = g.hold ? g.nodes.filter(n => !n.props.is_holding_point) : [];
   added.forEach(n => { n.props.is_holding_point = true; });
   change(() => { g.mapYaw = MAP ? G.mapYaw : null; g.axis = G.axis; G = g; from = sel = last = null; });
   if (!MAP) fit();
-  msg(`Opened ${name}: ${g.nodes.length} waypoints${added.length ? `, ${added.length} of them made holding points` : ''}.`, 'ok');
+  msg(`Opened ${name}: ${g.nodes.length} waypoints${added.length ? `, ${added.length} of them made holding points` : ''}${numbered ? `, ${numbered} without a name numbered` : ''}.`, 'ok');
 }
 function fit() {
   const r = $('wrap').getBoundingClientRect();
@@ -270,7 +291,7 @@ function target(px, py) {
 }
 function makeNode(t, props, name) {
   if (t.node) return t.node;
-  const n = R.addNode(G, t.x, t.y, name ?? ($('autoName').checked ? R.nextName(G) : ''), props);
+  const n = R.addNode(G, t.x, t.y, name, props);
   if (t.lane && G.lanes.includes(t.lane)) R.splitLane(G, t.lane, n.id);
   return n;
 }
@@ -325,12 +346,12 @@ function setFill(n, typingGap) {
 }
 function createFill() {
   if (!pending) return;
-  const { a, b, n, two } = pending, auto = $('autoName').checked;
+  const { a, b, n, two } = pending;
   change(() => {
     const start = makeNode(a);
-    if (b.node || !auto) { const end = makeNode(b); R.addLane(G, R.fill(G, start.id, end.id, n, two, auto), end.id, two); return; }
+    if (b.node) { const end = makeNode(b); R.addLane(G, R.fill(G, start.id, end.id, n, two, true), end.id, two); return; }
     // number in driving order: the far end gets its name after the points in between
-    const end = makeNode(b, undefined, '');
+    const end = makeNode(b);
     const tail = R.fill(G, start.id, end.id, n, two, true);
     end.name = R.nextName(G);
     G.nodes.splice(G.nodes.indexOf(end), 1); G.nodes.push(end);
@@ -364,11 +385,6 @@ function click(px, py) {
   if (mode === 'point') { if (!t.node) change(() => { sel = { node: makeNode(t).id }; }); return; }
   if (mode === 'dock') return makeSpot(t, { is_charger: true, is_parking_spot: true, is_holding_point: true }, 'dock');
   if (mode === 'park') return makeSpot(t, { is_parking_spot: true, is_holding_point: true }, 'parking');
-  if (mode === 'name') {
-    if (t.node) { sel = { node: t.node.id }; showSelected(); draw(); }
-    else change(() => { sel = { node: makeNode(t).id }; });
-    return editName();
-  }
   // lane
   if (!from && t.node) { from = t.node.id; last = null; msg(`Drawing from ${t.node.name || 'waypoint'}…`); draw(); return; }
   const prevStart = from && node(from), length = prevStart ? Math.hypot(t.x - prevStart.x, t.y - prevStart.y) : null;
@@ -391,58 +407,68 @@ function click(px, py) {
 function field(label, input) { const r = document.createElement('label'); r.className = 'row'; const s = document.createElement('span'); s.textContent = label; r.append(s, input); return r; }
 function input(type, value, onchange) {
   const i = document.createElement('input'); i.type = type;
-  if (type === 'checkbox') i.checked = value; else i.value = value;
+  if (type === 'checkbox') i.checked = value; else i.value = i.defaultValue = value;
   if (type === 'number') i.step = '0.05';
   i.onchange = () => onchange(type === 'checkbox' ? i.checked : type === 'number' ? Number(i.value) : i.value.trim());
   return i;
 }
 function button(text, onclick) { const b = document.createElement('button'); b.textContent = text; b.onclick = onclick; return b; }
+function group(title, ...rows) {            // a folded block inside the Selected panel
+  const d = document.createElement('details'), t = document.createElement('summary');
+  t.textContent = title; d.append(t, ...rows); return d;
+}
 function showSelected() {
   const box = $('sel'); box.textContent = '';
   const n = sel && sel.node && node(sel.node), l = sel && sel.lane !== undefined && G.lanes[sel.lane];
+  $('selTitle').textContent = n ? `Waypoint ${n.name}` : l ? 'Lane' : 'Nothing selected';
+  const tick = (text, on, set) => box.append(field(text, input('checkbox', on, set)));
   if (n) {
-    box.append(field(`Name (#${G.nodes.indexOf(n)})`, input('text', n.name, v => change(() => { n.name = v; }))),
-      field('x (m)', input('number', +n.x.toFixed(3), v => change(() => { n.x = v; }))),
-      field('y (m)', input('number', +n.y.toFixed(3), v => change(() => { n.y = v; }))));
-    const place = input('checkbox', !unnamed(n), on => {
+    box.append(field('Name', input('text', n.name, v => change(() => { n.name = v; R.numberUnnamed(G); }))));
+    for (const [f, text] of [['is_holding_point', 'Holding point'], ['is_parking_spot', 'Parking'], ['is_charger', 'Charger']])
+      tick(text, !!n.props[f], v => change(() => { if (v) n.props[f] = true; else delete n.props[f]; }));
+    tick('Named location', !unnamed(n), on => {
       if (!on) return change(() => { n.name = R.nextName(G); });
-      showSelected(); editName();                // typing a name is what makes it a location
+      showSelected(); editName();              // typing a name is what makes it a location
     });
-    box.append(field('Holding point', input('checkbox', !!n.props.is_holding_point, v => change(() => { if (v) n.props.is_holding_point = true; else delete n.props.is_holding_point; }))));
-    const add = document.createElement('div'); add.textContent = 'Add to this waypoint:';
-    box.append(add, field('Location (named place)', place));
-    for (const [f, text] of [['is_parking_spot', 'Parking spot'], ['is_charger', 'Charger']])
-      box.append(field(text, input('checkbox', !!n.props[f], v => change(() => { if (v) n.props[f] = true; else delete n.props[f]; }))));
+    const more = [field('x (m)', input('number', +n.x.toFixed(3), v => change(() => { n.x = v; }))),
+                  field('y (m)', input('number', +n.y.toFixed(3), v => change(() => { n.y = v; })))];
     if (n.props.is_charger) {
-      const b = R.body(G, n), set = (key, v) => change(() => {
+      const body = R.body(G, n), set = (key, v) => change(() => {
         if (v > 0 || (key === 'robot_heading' && v)) n.props[key] = v; else delete n.props[key];
         const now = R.body(G, n);
         if (key !== 'robot_heading' && now.length && now.width) n.props.robot_footprint = R.coverRadius(now.length, now.width);
       });
-      box.append(field('Robot length (m)', input('number', b.length || '', v => set('robot_length', v))),
-        field('Robot width (m)', input('number', b.width || '', v => set('robot_width', v))),
-        field('Facing (°, 0 = map +x)', input('number', b.heading, v => set('robot_heading', v))));
+      const radius = (text, key, what) => field(text, input('number', R.radii(G, n)[what], v => change(() => { if (v > 0) n.props[key] = v; else delete n.props[key]; })));
+      box.append(group('Robot at this dock',
+        field('Preset', robotPicker(n)),
+        field('Length (m)', input('number', body.length || '', v => set('robot_length', v))),
+        field('Width (m)', input('number', body.width || '', v => set('robot_width', v))),
+        field('Facing (°)', input('number', body.heading, v => set('robot_heading', v))),
+        radius('Footprint (m)', 'robot_footprint', 'footprint'), radius('Vicinity (m)', 'robot_vicinity', 'vicinity')));
     }
-    box.append(field('Robot here', robotPicker(n)));
-    for (const [key, what, text] of [['robot_footprint', 'footprint', 'Footprint radius (m)'], ['robot_vicinity', 'vicinity', 'Vicinity radius (m)']])
-      box.append(field(text, input('number', R.radii(G, n)[what], v => change(() => { if (v > 0) n.props[key] = v; else delete n.props[key]; }))));
+    box.append(group('Position', ...more));
   } else if (l) {
     const a = node(l.a), b = node(l.b);
-    box.textContent = `Lane ${a.name || '?'} ${l.two ? '↔' : '→'} ${b.name || '?'} · ${Math.hypot(b.x - a.x, b.y - a.y).toFixed(2)} m`;
+    const info = document.createElement('div'); info.className = 'info';
+    info.textContent = `${a.name} ${l.two ? '↔' : '→'} ${b.name} · ${Math.hypot(b.x - a.x, b.y - a.y).toFixed(2)} m`;
+    box.append(info);
+    tick('One-way', !l.two, () => change(() => { l.two = false; }));
+    tick('Two-way', l.two, () => change(() => { l.two = true; }));
     const d = document.createElement('div'); d.className = 'btns';
-    box.append(field('Unidirectional', input('checkbox', !l.two, () => change(() => { l.two = false; }))),
-      field('Bidirectional', input('checkbox', l.two, () => change(() => { l.two = true; }))));
     d.append(button('Reverse', () => change(() => { [l.a, l.b] = [l.b, l.a]; [l.props, l.back] = [l.back, l.props]; })),
       button('Delete', () => change(() => { G.lanes.splice(sel.lane, 1); sel = null; })));
     box.append(d);
-  } else box.textContent = 'Nothing selected (use Select).';
+  } else box.innerHTML = '<div class="info">Pick <b>Select</b> and tap a waypoint or lane.</div>';
 }
 function showChecks() {
   const box = $('checks'); box.textContent = '';
   const list = R.check(G, MAP, Number($('radius').value));
-  if (!list.length) { box.innerHTML = G.nodes.length ? '<span class="ok">No problems found.</span>' : ''; return; }
+  const bad = list.filter(i => i.level === 'bad').length, title = $('checkTitle');
+  title.textContent = !G.nodes.length ? 'Checks' : !list.length ? 'Checks ✓ all good'
+    : `Checks: ${[bad && `${bad} problem${bad > 1 ? 's' : ''}`, list.length - bad && `${list.length - bad} warning${list.length - bad > 1 ? 's' : ''}`].filter(Boolean).join(', ')}`;
+  title.className = bad ? 'bad' : list.length ? 'warn' : G.nodes.length ? 'ok' : '';
   list.sort((a, b) => (a.level === 'bad' ? 0 : 1) - (b.level === 'bad' ? 0 : 1));
-  for (const i of list.slice(0, 40)) { const b = button(i.text, () => zoomTo(i.ids)); b.className = 'issue ' + i.level; box.append(b); }
+  for (const i of list.slice(0, 40)) { const btn = button(i.text, () => zoomTo(i.ids)); btn.className = 'issue ' + i.level; box.append(btn); }
   if (list.length > 40) box.append(`… and ${list.length - 40} more`);
 }
 
@@ -450,12 +476,12 @@ function showChecks() {
 /** Direction mark on a lane from a to b (screen points), at fraction t: filled head with a white rim. */
 function arrow(ax, ay, bx, by, t, color) {
   const len = Math.hypot(bx - ax, by - ay);
-  if (len < 8) return;
-  const h = Math.max(5, Math.min(11, len * 0.28)), a = Math.atan2(by - ay, bx - ax);
+  if (len < 16) return;
+  const h = Math.max(3.5, Math.min(9, len * 0.18)), a = Math.atan2(by - ay, bx - ax);
   const x = ax + (bx - ax) * t, y = ay + (by - ay) * t;
   const pt = (d, side) => [x + d * Math.cos(a) - side * Math.sin(a), y + d * Math.sin(a) + side * Math.cos(a)];
   ctx.beginPath(); ctx.moveTo(...pt(h * 0.7, 0)); ctx.lineTo(...pt(-h * 0.6, h * 0.65)); ctx.lineTo(...pt(-h * 0.6, -h * 0.65)); ctx.closePath();
-  ctx.lineJoin = 'round'; ctx.lineWidth = 2.5; ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.fillStyle = color; ctx.fill();
+  ctx.lineJoin = 'round'; ctx.lineWidth = h > 5 ? 2.5 : 1.2; ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.fillStyle = color; ctx.fill();
 }
 /** The dock marker: the robot itself seen from above, to map scale (at least 10 px so it stays visible). */
 function drawDock(n, x, y) {
@@ -469,7 +495,7 @@ function drawDock(n, x, y) {
   if (b.length && b.width) { ctx.beginPath(); ctx.moveTo(l / 2 - 2, 0); ctx.lineTo(l / 4, -w / 4); ctx.lineTo(l / 4, w / 4); ctx.closePath(); ctx.fillStyle = '#fff'; ctx.fill(); }  // front
   ctx.restore();
   ctx.beginPath(); ctx.arc(x, y, 2.5, 0, 7); ctx.fillStyle = '#5a3200'; ctx.fill();          // the waypoint itself
-  if (view.s > 90) tag(b.length && b.width ? `${b.length} × ${b.width} m` : `⌀ ${(2 * r).toFixed(2)} m`, x - 26, y + Math.max(l, w) / 2 + 13, '#7a4400');
+  if (view.s > 90 && sel && sel.node === n.id) tag(b.length && b.width ? `${b.length} × ${b.width} m` : `⌀ ${(2 * r).toFixed(2)} m`, x - 26, y + Math.max(l, w) / 2 + 13, '#7a4400');
 }
 function draw() {
   const r = $('wrap').getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
@@ -495,7 +521,7 @@ function draw() {
   G.lanes.forEach((l, i) => {
     const a = node(l.a), b = node(l.b), [ax, ay] = w2s(a.x, a.y), [bx, by] = w2s(b.x, b.y);
     const color = sel && sel.lane === i ? '#e0218a' : l.two ? '#1f9d55' : '#2f6fde';
-    ctx.strokeStyle = color; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+    ctx.strokeStyle = color; ctx.lineWidth = view.s < 45 ? 1.6 : 2.5; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
     if (l.two) { arrow(ax, ay, bx, by, 0.66, color); arrow(bx, by, ax, ay, 0.66, color); }   // one each way
     else arrow(ax, ay, bx, by, 0.55, color);
     if ($('lengths').checked && Math.hypot(bx - ax, by - ay) > 55) tag(Math.hypot(b.x - a.x, b.y - a.y).toFixed(2), (ax + bx) / 2 + (Math.abs(by - ay) > Math.abs(bx - ax) ? 10 : -10), (ay + by) / 2 + (Math.abs(by - ay) > Math.abs(bx - ax) ? 4 : -10), '#333');
@@ -504,7 +530,7 @@ function draw() {
   for (const n of G.nodes) {
     const [x, y] = w2s(n.x, n.y);
     const spot = n.props.is_charger || n.props.is_parking_spot, dock = n.props.is_charger;
-    if (dock || $('circles').checked) {
+    if ($('circles').checked || (dock && sel && sel.node === n.id)) {
       const size = R.radii(G, n);
       ctx.lineWidth = 1; ctx.strokeStyle = '#8b3fc4';
       ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(x, y, size.vicinity * view.s, 0, 7); ctx.stroke(); ctx.setLineDash([]);
@@ -515,12 +541,12 @@ function draw() {
       ctx.fillStyle = n.props.is_parking_spot ? '#8b3fc4' : '#2f6fde';
       ctx.beginPath();
       if (n.props.is_parking_spot) { ctx.moveTo(x, y - 7); ctx.lineTo(x + 7, y); ctx.lineTo(x, y + 7); ctx.lineTo(x - 7, y); }
-      else ctx.arc(x, y, 4, 0, 7);
+      else ctx.arc(x, y, view.s < 45 ? 2.5 : 4, 0, 7);
       if (n.props.is_holding_point || spot) ctx.fill();
       else { ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#2f6fde'; ctx.stroke(); }
     }
     if ((sel && sel.node === n.id) || from === n.id) { ctx.strokeStyle = '#e0218a'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(x, y, 9, 0, 7); ctx.stroke(); }
-    if (n.name && view.s > 30) {
+    if (n.name && view.s > (unnamed(n) ? 45 : 18)) {
       ctx.font = unnamed(n) ? '11px system-ui' : 'bold 12px system-ui';
       ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.strokeText(n.name, x + 7, y - 6);
       ctx.fillStyle = '#111'; ctx.fillText(n.name, x + 7, y - 6);
@@ -590,16 +616,32 @@ window.addEventListener('mouseup', () => {
   if (pan && !pan.moved) { from = last = null; if (mode === 'fill') cancelFill(); draw(); }
   pan = null;
   if (drag && drag.moved) { undos.push(drag.before); redos = []; refresh(); }
+  else if (drag) editName();
   drag = null;
 });
+const HINTS = {
+  select: 'Tap a waypoint to rename or edit it · drag to move',
+  lane: 'Click, click, click · Esc or right-click ends the lane',
+  fill: 'Click the start, then the end · type how many points',
+  point: 'Click to add a waypoint · on a lane, splits it',
+  park: 'Click a spot or a waypoint to make it parking',
+  dock: 'Click a spot or a waypoint to make it a charger dock',
+  delete: 'Click a waypoint or lane to delete it · Ctrl+Z brings it back',
+};
 function setMode(m) {
   mode = m; from = null; sel = null; last = null; cancelFill();
   document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
+  $('hint').textContent = HINTS[m] + ' · wheel zooms, right-drag moves the map';
+  $('options').hidden = m !== 'lane' && m !== 'fill';
   showSelected(); draw();
 }
 document.querySelectorAll('[data-mode]').forEach(b => { b.onclick = () => setMode(b.dataset.mode); });
 window.addEventListener('keydown', e => {
-  if (e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') return;
+  if (e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') {      // Enter keeps the value, Esc drops it
+    if (e.key === 'Escape') { e.target.value = e.target.defaultValue; e.target.blur(); }
+    else if (e.key === 'Enter') e.target.blur();
+    return;
+  }
   const k = e.key.toLowerCase();
   if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); step(e.shiftKey ? redos : undos, e.shiftKey ? undos : redos); }
   else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); step(redos, undos); }
@@ -607,7 +649,7 @@ window.addEventListener('keydown', e => {
   else if (k === 'escape') { from = null; sel = null; last = null; cancelFill(); showSelected(); draw(); }
   else if (k === 't') setTwo(!$('two').checked);
   else if (k === 's') { $('ortho').checked = !$('ortho').checked; draw(); }
-  else if ({ l: 1, f: 1, p: 1, k: 1, d: 1, n: 1, v: 1, x: 1 }[k]) setMode({ l: 'lane', f: 'fill', k: 'park', n: 'name', p: 'point', d: 'dock', v: 'select', x: 'delete' }[k]);
+  else if ({ l: 1, f: 1, p: 1, k: 1, d: 1, v: 1, x: 1 }[k]) setMode({ l: 'lane', f: 'fill', k: 'park', p: 'point', d: 'dock', v: 'select', x: 'delete' }[k]);
 });
 
 function download(name, text) {
@@ -639,7 +681,6 @@ $('hold').onchange = e => {
   change(() => { G.hold = on; todo.forEach(n => { n.props.is_holding_point = true; }); });
   msg(on ? `Every waypoint is a holding point (${todo.length} changed).` : 'New waypoints will not be holding points. Existing ones are unchanged.', 'ok');
 };
-cv.ondblclick = () => { if (mode === 'select' && sel && sel.node) editName(); };
 $('lengths').onchange = draw;
 /** Exactly one of the two boxes is ticked. */
 function setTwo(two) { $('two').checked = two; $('one').checked = !two; draw(); }
@@ -671,12 +712,13 @@ $('fillBox').onkeydown = e => { if (e.key === 'Enter') createFill(); else if (e.
 $('undo').onclick = () => step(undos, redos);
 $('redo').onclick = () => step(redos, undos);
 $('fit').onclick = fit;
+$('emptyOpen').onclick = () => $('mapFiles').click();
 $('clear').onclick = () => { if (G.nodes.length) change(() => { G = Object.assign(R.empty(), { mapYaw: G.mapYaw, axis: G.axis, hold: G.hold !== false, length: G.length, width: G.width, footprint: G.footprint, vicinity: G.vicinity }); from = sel = last = null; }); };
 new ResizeObserver(draw).observe($('wrap'));
 
 /* ---------------- start ---------------- */
 (async function start() {
-  try { const saved = JSON.parse(localStorage.getItem(STORE)); if (saved && saved.nodes) G = saved; } catch (e) { /* ignore */ }
+  try { const saved = JSON.parse(localStorage.getItem(STORE)); if (saved && saved.nodes) { G = saved; R.numberUnnamed(G); } } catch (e) { /* ignore */ }
   setMode('lane'); refresh(); fit();
   if (G.nodes.length) msg('Restored your last drawing. Load the map again to see it underneath.', 'warn');
   // ?map=testmap/x.yaml&graph=testmap/y.yaml loads files from the served folder
