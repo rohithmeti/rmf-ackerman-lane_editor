@@ -6,7 +6,7 @@
   const LM = root.LaneMath || require('./lane_math.js');
   const FLAGS = ['is_charger', 'is_parking_spot', 'is_holding_point'];
 
-  const empty = () => ({ building: 'warehousermf', level: 'L1', nodes: [], lanes: [], nextId: 1, mapYaw: null, axis: 0 });
+  const empty = () => ({ building: 'warehousermf', level: 'L1', nodes: [], lanes: [], nextId: 1, mapYaw: null, axis: 0, footprint: 0.2, vicinity: 0.6, hold: true, length: 0, width: 0 });
   const byId = g => new Map(g.nodes.map(n => [n.id, n]));
   const findLane = (g, a, b) => g.lanes.find(l => (l.a === a && l.b === b) || (l.a === b && l.b === a));
 
@@ -16,14 +16,17 @@
     return String(max + 1);
   }
   function addNode(g, x, y, name, props) {
-    const n = { id: g.nextId++, x, y, name: name || '', props: Object.assign({ is_holding_point: true }, props) };
+    const n = { id: g.nextId++, x, y, name: name || '', props: Object.assign(g.hold === false ? {} : { is_holding_point: true }, props) };
     g.nodes.push(n);
     return n;
   }
   function addLane(g, a, b, two) {
     if (a === b) return null;
     const old = findLane(g, a, b);
-    if (old) { if (two || old.a !== a) old.two = true; return old; }
+    if (old) {                               // drawing over a lane applies the current choice to it
+      if (old.a !== a) { [old.a, old.b] = [a, b]; [old.props, old.back] = [old.back, old.props]; }
+      old.two = !!two; return old;
+    }
     const l = { a, b, two: !!two, props: { is_bidirectional: false }, back: { is_bidirectional: false } };
     g.lanes.push(l);
     return l;
@@ -138,7 +141,7 @@
   function toJson(g) {
     const n = byId(g);
     return JSON.stringify({
-      building_name: g.building, level: g.level, frame: 'map', units: 'm',
+      building_name: g.building, level: g.level, frame: 'map', units: 'm', robot: { footprint: g.footprint, vicinity: g.vicinity },
       waypoints: g.nodes.map((v, i) => Object.assign({ index: i, name: v.name, x: +num(v.x), y: +num(v.y) }, v.props)),
       lanes: g.lanes.map(l => ({ from: g.nodes.indexOf(n.get(l.a)), to: g.nodes.indexOf(n.get(l.b)), two_way: l.two })),
     }, null, 1);
@@ -167,6 +170,14 @@
     const d = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
     return d(p, q, r) * d(p, q, s) < -1e-9 && d(r, s, p) * d(r, s, q) < -1e-9;
   }
+  /** Robot radii at a waypoint: its own values if set, else the graph's defaults. */
+  const radii = (g, n) => ({ footprint: n.props.robot_footprint ?? g.footprint ?? 0.2, vicinity: n.props.robot_vicinity ?? g.vicinity ?? 0.6 });
+  /** Robot body at a waypoint in metres (0 = not given) and the heading it is drawn at (degrees). */
+  const body = (g, n) => ({ length: n.props.robot_length ?? g.length ?? 0, width: n.props.robot_width ?? g.width ?? 0, heading: n.props.robot_heading ?? 0 });
+  /** Footprint radius that just covers a length x width body, rounded up to 1 cm. */
+  const coverRadius = (length, width) => Math.ceil(Math.hypot(length, width) * 50 - 1e-9) / 100;
+  /** Closest two robots can stand without RMF seeing a conflict (one's footprint in the other's vicinity). */
+  const spacingNeeded = (g, a, b) => Math.max(radii(g, a).footprint + radii(g, b).vicinity, radii(g, b).footprint + radii(g, a).vicinity);
   /** List of problems: {level: 'bad'|'warn', text, ids}. */
   function check(g, map, radius) {
     const out = [], n = byId(g), say = (level, text, ids) => out.push({ level, text, ids });
@@ -183,6 +194,13 @@
       if (!used.has(v.id)) say('warn', `${label(v)} has no lane`, [v.id]);
       else if (!next.get(v.id).length) say('bad', `${label(v)} is a dead end (lanes go in, none go out)`, [v.id]);
     }
+    const spots = g.nodes.filter(v => v.props.is_charger || v.props.is_parking_spot);
+    spots.forEach((p, i) => spots.slice(i + 1).forEach(q => {
+      const d = Math.hypot(q.x - p.x, q.y - p.y), need = spacingNeeded(g, p, q);
+      if (d < need - 1e-6) say('warn', `${label(p)} and ${label(q)} are ${d.toFixed(2)} m apart; two parked robots need ${need.toFixed(2)} m`, [p.id, q.id]);
+    }));
+    const noHold = g.nodes.filter(v => !v.props.is_holding_point);
+    if (noHold.length && g.hold !== false) say('warn', `${noHold.length} waypoint(s) are not holding points`, noHold.map(v => v.id));
     const chargers = g.nodes.filter(v => v.props.is_charger);
     if (g.nodes.length && !chargers.length) say('warn', 'no charger / dock yet', []);
     for (const c of chargers) {
@@ -209,7 +227,7 @@
   }
 
   const api = { FLAGS, empty, byId, findLane, nextName, addNode, addLane, removeNode, splitLane, fill, nodesBetween, mapToWorld, topLeft, turnNodes,
-                fromNavYaml, toNavYaml, toJson, directed, occAt, segmentStatus, check };
+                fromNavYaml, toNavYaml, toJson, directed, body, coverRadius, radii, spacingNeeded, occAt, segmentStatus, check };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.RmfGraph = api;
 })(typeof window !== 'undefined' ? window : globalThis);

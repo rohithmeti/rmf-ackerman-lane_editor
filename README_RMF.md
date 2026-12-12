@@ -21,16 +21,29 @@ Demo with the current fleet graph on the CAAR lab hall map:
 | `L` | lanes: click, click, click; `Esc` or right-click ends. Clicking a lane splits it |
 | `F` | line with N points: click start, click end, type the number of points (or the gap), `Enter` |
 | `P` | single waypoint |
-| `D` | dock (charger + parking + holding point) |
+| `K` | parking spot (+ holding point), named `parking1`, … |
+| `D` | charger dock (charger + parking + holding point), named `dock1`, … |
+| `N` | name a place: click a waypoint or empty spot, type the name, `Enter` |
 | `V` | select or drag; edit name, x, y, flags; one-way / two-way / reverse |
 | `X` | delete |
-| `T` / `S` | two-way on/off, straight H/V on/off |
+| `T` / `S` | switch unidirectional / bidirectional, straight H/V on/off |
 
 Arrows show the driving direction: blue with one arrow = one-way, green with two opposite arrows = two-way.
-To flip a lane, select it (`V`) and press *Reverse*.
+Tick *Unidirectional* or *Bidirectional* (only one can be on). Drawing over an existing lane, or selecting it (`V`),
+changes it to that choice; *Reverse* flips a one-way lane.
 
 While drawing lanes, the pointer shows the new length and how it compares with the previous one, and snaps to
 the same length when close.
+
+**Waypoints**: *Every waypoint is a holding point* is on by default, so new waypoints (and ones opened from a file)
+can be waited on. Untick it to choose them yourself. Select a waypoint (`V`) to add *Location* (a typed name),
+*Parking spot* or *Charger*, or to remove its holding point. A place name is kept when you turn it into a dock.
+
+**Robot size**: type the robot's length and width and every charger dock is drawn as a robot of that size, to map
+scale, with its footprint circle (solid) and vicinity circle (dashed). This also sets the footprint radius that
+covers the body. Select one dock to give it another size, a facing angle (drawing only) or a preset radius
+(limo 0.20 / 0.60, hiwonder 0.18 / 0.60). Checks flag spots too close for two robots. RMF reads sizes from the
+fleet config `profile`; the `robot_*` keys in `0.yaml` are only used by this tool.
 
 **Sideways map**
 - *Straighten view (°)* turns the screen and the H/V snapping until the walls are upright. Coordinates stay in the
